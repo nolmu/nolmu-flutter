@@ -21,6 +21,7 @@ flutter pub add nolmu
 ```dart
 import 'package:nolmu/nolmu.dart';
 
+// add `domains: ['links.brewbird.app']` if the app has its own domain in the Nolmu dashboard
 final nolmu = Nolmu(subdomain: 'brewbird');
 
 void main() {

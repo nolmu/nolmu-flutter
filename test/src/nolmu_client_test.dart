@@ -63,6 +63,22 @@ void main() {
       expect(calls.single.queryParameters['url'], 'https://brewbird.nolmu.link/winter');
     });
 
+    test('handles links on the app\'s own domain through its nolmu.link address', () async {
+      final calls = <Uri>[];
+      final nolmu = Nolmu(
+        subdomain: 'brewbird',
+        domains: ['Links.Brewbird.App'],
+        httpClient: resolveApi(calls: calls),
+        platform: FakePlatform(),
+      );
+      expect(nolmu.isNolmuLink(Uri.parse('https://links.brewbird.app/winter')), isTrue);
+      expect(await nolmu.resolve(Uri.parse('https://links.brewbird.app/winter?src=qr')), isNotNull);
+      expect(calls.single.host, 'brewbird.nolmu.link');
+      expect(calls.single.queryParameters['url'], 'https://brewbird.nolmu.link/winter?src=qr');
+      expect(nolmu.isNolmuLink(Uri.parse('http://links.brewbird.app/winter')), isFalse);
+      expect(nolmu.isNolmuLink(Uri.parse('https://evil.app/winter')), isFalse);
+    });
+
     test('ignores links of other apps without a request', () async {
       final calls = <Uri>[];
       final nolmu = Nolmu(subdomain: 'brewbird', httpClient: resolveApi(calls: calls), platform: FakePlatform());

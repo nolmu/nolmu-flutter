@@ -24,26 +24,34 @@ import 'resolver.dart';
 /// ```
 ///
 /// Only links for [subdomain] (on `nolmu.link` and the sibling `nlmu.link`)
-/// are handled; other links are ignored.
+/// and on the app's own [domains] are handled; other links are ignored.
 class Nolmu {
   /// Creates a client for the app with the given Nolmu [subdomain].
+  ///
+  /// [domains] are the app's own domains set up in the Nolmu dashboard (for
+  /// example `['links.brewbird.app']`), so links on them are handled too.
   ///
   /// [httpClient], [platform] and [incomingLinks] are for tests; leave them
   /// out in an app. [incomingLinks] defaults to the `app_links` stream, which
   /// delivers the link that launched the app and every later one.
   Nolmu({
     required String subdomain,
+    List<String> domains = const [],
     http.Client? httpClient,
     NolmuPlatform? platform,
     Stream<Uri>? incomingLinks,
     Duration timeout = const Duration(seconds: 5),
   })  : subdomain = subdomain.toLowerCase(),
+        domains = [for (final d in domains) d.toLowerCase().trim()],
         _platform = platform ?? const NolmuPlatform(),
         _incoming = incomingLinks,
         _resolver = NolmuResolver(client: httpClient, timeout: timeout);
 
   /// The app's Nolmu subdomain, for example `brewbird`.
   final String subdomain;
+
+  /// The app's own domains, for example `links.brewbird.app`.
+  final List<String> domains;
 
   final NolmuPlatform _platform;
   final Stream<Uri>? _incoming;
@@ -71,15 +79,18 @@ class Nolmu {
     });
   }
 
-  /// Whether [uri] is a link for this app: `https://<subdomain>.nolmu.link/...`
-  /// or the sibling `https://<subdomain>.nlmu.link/...`.
-  bool isNolmuLink(Uri uri) => nolmuSubdomain(uri) == subdomain;
+  /// Whether [uri] is a link for this app: `https://<subdomain>.nolmu.link/...`,
+  /// the sibling `https://<subdomain>.nlmu.link/...`, or one of [domains].
+  bool isNolmuLink(Uri uri) =>
+      nolmuSubdomain(uri) == subdomain || (uri.scheme == 'https' && domains.contains(uri.host.toLowerCase()));
 
   /// Resolves [uri] to the screen it opens, or returns `null` when it is not
   /// a link for this app, is unknown or turned off, or the network fails.
   Future<NolmuLink?> resolve(Uri uri, {NolmuLinkSource source = NolmuLinkSource.appLink}) {
     if (!isNolmuLink(uri)) return Future.value();
-    return _resolver.resolve(uri, source);
+    // a link on the app's own domain is resolved as the same path on its nolmu.link address
+    final canonical = nolmuSubdomain(uri) == null ? uri.replace(host: '$subdomain.nolmu.link') : uri;
+    return _resolver.resolve(canonical, source);
   }
 
   /// Looks for a link that was opened before the app was installed.

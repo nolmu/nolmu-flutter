@@ -1,3 +1,7 @@
+## Unreleased
+
+- `Nolmu(domains: [...])`: handle links on the app's own domains (set up in the Nolmu dashboard). They resolve as the same path on the app's nolmu.link address.
+
 ## 0.1.0
 
 - First release on pub.dev.
