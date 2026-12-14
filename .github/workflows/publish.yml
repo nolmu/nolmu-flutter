@@ -1,0 +1,35 @@
+# Publishes the package to pub.dev when a version tag is pushed:
+#   git tag v0.1.1 && git push origin v0.1.1
+# No secrets: pub.dev's automated publishing trusts GitHub's OIDC token for this repository and the tag
+# pattern v{{version}} (package Admin page on pub.dev). The tag must match the version in pubspec.yaml.
+name: Publish to pub.dev
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+*'
+
+jobs:
+  publish:
+    permissions:
+      id-token: write # OIDC token for pub.dev
+      contents: read
+    runs-on: ubuntu-latest
+    environment: pub.dev
+    steps:
+      - uses: actions/checkout@v6
+      # sets up the pub.dev credentials from the OIDC token; Flutter's pub reads the same credentials
+      - uses: dart-lang/setup-dart@v1
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Check the tag matches pubspec.yaml
+        run: |
+          version=$(grep -E '^version:' pubspec.yaml | awk '{print $2}')
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag is $GITHUB_REF_NAME but pubspec.yaml says $version"; exit 1
+          fi
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+      - run: flutter pub publish --force
