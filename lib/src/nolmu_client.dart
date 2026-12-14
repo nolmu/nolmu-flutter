@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:app_links/app_links.dart';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import 'link_matcher.dart';
@@ -45,7 +46,9 @@ class Nolmu {
         domains = [for (final d in domains) d.toLowerCase().trim()],
         _platform = platform ?? const NolmuPlatform(),
         _incoming = incomingLinks,
-        _resolver = NolmuResolver(client: httpClient, timeout: timeout);
+        _resolver = NolmuResolver(client: httpClient, timeout: timeout) {
+    _resolver.onError = _report;
+  }
 
   /// The app's Nolmu subdomain, for example `brewbird`.
   final String subdomain;
@@ -57,6 +60,7 @@ class Nolmu {
   final Stream<Uri>? _incoming;
   final NolmuResolver _resolver;
   final _controller = StreamController<NolmuLink>.broadcast();
+  final _errors = StreamController<NolmuError>.broadcast();
   StreamSubscription<Uri>? _subscription;
 
   /// Resolved links, as the app receives them.
@@ -64,7 +68,27 @@ class Nolmu {
   /// Includes the link that launched the app, every link opened while it
   /// runs, and links passed to [handlePastedText]. Unknown, inactive and
   /// unrelated links are not emitted.
+  ///
+  /// On Android, a deferred link from [checkDeferredLink] arrives here too.
+  /// Handle links only here, and use the result of [checkDeferredLink] just
+  /// to know whether one was found, so the same link isn't opened twice.
   Stream<NolmuLink> get links => _controller.stream;
+
+  /// Links for this app that could not be resolved, with the reason.
+  ///
+  /// For example an unknown or turned-off link ([NolmuErrorKind.unknownLink])
+  /// or no connection ([NolmuErrorKind.network]). With the app installed, the
+  /// phone opens the app for every path on its link domains, so an unknown
+  /// link lands here instead of on Nolmu's link page; show a message if you
+  /// want to. Links of other apps and other websites are ignored, not errors.
+  ///
+  /// In debug builds each error is also printed with `debugPrint`.
+  Stream<NolmuError> get errors => _errors.stream;
+
+  void _report(NolmuError error) {
+    if (kDebugMode) debugPrint('Nolmu: link not delivered ($error)');
+    if (!_errors.isClosed) _errors.add(error);
+  }
 
   /// Starts listening for incoming links.
   ///
@@ -90,7 +114,7 @@ class Nolmu {
     if (!isNolmuLink(uri)) return Future.value();
     // a link on the app's own domain is resolved as the same path on its nolmu.link address
     final canonical = nolmuSubdomain(uri) == null ? uri.replace(host: '$subdomain.nolmu.link') : uri;
-    return _resolver.resolve(canonical, source);
+    return _resolver.resolve(canonical, source, opened: uri);
   }
 
   /// Looks for a link that was opened before the app was installed.
@@ -99,8 +123,9 @@ class Nolmu {
   /// install and returns [NoDeferredLink] on every later launch.
   ///
   /// - **Android:** reads Google Play's Install Referrer. When it carries a
-  ///   Nolmu link, the link is resolved and returned as [DeferredLinkFound]
-  ///   (and also emitted on [links]).
+  ///   Nolmu link, the link is resolved and returned as [DeferredLinkFound].
+  ///   It is also emitted on [links]: if you already open links from
+  ///   [links], don't open it again from this result.
   /// - **iOS:** checks, without reading it and without a prompt, whether the
   ///   clipboard holds a web URL. If so, returns [DeferredLinkNeedsPaste]:
   ///   show a screen with a `NolmuPasteButton` so the person can hand the
@@ -140,6 +165,7 @@ class Nolmu {
     await _subscription?.cancel();
     _subscription = null;
     await _controller.close();
+    await _errors.close();
     _resolver.close();
   }
 }

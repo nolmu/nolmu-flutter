@@ -1,3 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
   package="com.nolmu.nolmu">
+  <!-- Flutter adds this permission to debug builds only. The SDK calls Nolmu's Resolve API, so release
+       builds need it too; Android merges it into the app's manifest. -->
+  <uses-permission android:name="android.permission.INTERNET"/>
 </manifest>

@@ -9,7 +9,10 @@ import 'nolmu_link.dart';
 /// Calls Nolmu's Resolve API (`GET https://<subdomain>.nolmu.link/v1/resolve`).
 class NolmuResolver {
   /// Creates a resolver that uses [client] for requests.
-  NolmuResolver({http.Client? client, this.timeout = const Duration(seconds: 5)})
+  ///
+  /// [onError] is called with the reason whenever a link for an app can't be
+  /// resolved.
+  NolmuResolver({http.Client? client, this.timeout = const Duration(seconds: 5), this.onError})
       : _client = client ?? http.Client();
 
   final http.Client _client;
@@ -17,40 +20,63 @@ class NolmuResolver {
   /// How long to wait for the Resolve API before giving up.
   final Duration timeout;
 
+  /// Called with the reason when [resolve] returns `null` for a Nolmu link.
+  void Function(NolmuError error)? onError;
+
   /// Resolves [link], or returns `null` when it is not a Nolmu link, is
   /// unknown or inactive, or the request fails.
   ///
-  /// Network errors and timeouts return `null` rather than throwing, so a
-  /// failed lookup never crashes the app; open the home screen instead.
-  Future<NolmuLink?> resolve(Uri link, NolmuLinkSource source) async {
+  /// It never throws, so a failed lookup never crashes the app; open the home
+  /// screen instead. The reason goes to [onError].
+  Future<NolmuLink?> resolve(Uri link, NolmuLinkSource source, {Uri? opened}) async {
     final sub = nolmuSubdomain(link);
     if (sub == null) return null;
+    void fail(NolmuErrorKind kind, String message) =>
+        onError?.call(NolmuError(link: opened ?? link, kind: kind, message: message, source: source));
+
     final endpoint = Uri.https('$sub.nolmu.link', '/v1/resolve', {
       // the endpoint always lives on nolmu.link, also for sibling nlmu.link links
       'url': link.replace(host: '$sub.nolmu.link').toString(),
     });
+    final http.Response res;
     try {
-      final res = await _client.get(endpoint).timeout(timeout);
-      if (res.statusCode != 200) return null;
-      final body = jsonDecode(res.body);
-      if (body is! Map<String, dynamic>) return null;
-      final canonical = body['link'];
-      final appPath = body['app_path'];
-      final params = body['params'];
-      if (canonical is! String || appPath is! String || params is! Map) return null;
-      return NolmuLink(
-        link: Uri.parse(canonical),
-        appPath: appPath,
-        params: Map<String, Object?>.from(params),
-        source: source,
-      );
+      res = await _client.get(endpoint).timeout(timeout);
     } on TimeoutException {
+      fail(NolmuErrorKind.network, 'no answer from Nolmu within ${timeout.inSeconds}s');
       return null;
-    } on http.ClientException {
-      return null;
-    } on FormatException {
+    } catch (e) {
+      // ClientException, SocketException, HandshakeException...: never let one reach the app
+      fail(NolmuErrorKind.network, '$e');
       return null;
     }
+    if (res.statusCode == 404) {
+      fail(NolmuErrorKind.unknownLink, 'no active link at ${link.path.isEmpty ? '/' : link.path}');
+      return null;
+    }
+    if (res.statusCode != 200) {
+      fail(NolmuErrorKind.server, 'Nolmu answered ${res.statusCode}');
+      return null;
+    }
+    try {
+      final body = jsonDecode(res.body);
+      if (body is Map<String, dynamic>) {
+        final canonical = body['link'];
+        final appPath = body['app_path'];
+        final params = body['params'];
+        if (canonical is String && appPath is String && params is Map) {
+          return NolmuLink(
+            link: Uri.parse(canonical),
+            appPath: appPath,
+            params: Map<String, Object?>.from(params),
+            source: source,
+          );
+        }
+      }
+    } on FormatException {
+      // falls through to the error below
+    }
+    fail(NolmuErrorKind.server, 'unreadable answer from Nolmu');
+    return null;
   }
 
   /// Closes the underlying HTTP client.

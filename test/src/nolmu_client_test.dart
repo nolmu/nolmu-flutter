@@ -115,6 +115,67 @@ void main() {
     });
   });
 
+  group('errors stream', () {
+    Future<List<NolmuError>> errorsFor(http.Client client, String link, {Duration? timeout}) async {
+      final nolmu = Nolmu(
+        subdomain: 'brewbird',
+        domains: ['links.brewbird.app'],
+        httpClient: client,
+        platform: FakePlatform(),
+        timeout: timeout ?? const Duration(seconds: 5),
+      );
+      final errors = <NolmuError>[];
+      nolmu.errors.listen(errors.add);
+      await nolmu.resolve(Uri.parse(link));
+      await Future<void>.delayed(Duration.zero);
+      await nolmu.dispose();
+      return errors;
+    }
+
+    test('reports an unknown link with the link as it was opened', () async {
+      final errors = await errorsFor(resolveApi(), 'https://links.brewbird.app/nope');
+      expect(errors.single.kind, NolmuErrorKind.unknownLink);
+      expect(errors.single.link.toString(), 'https://links.brewbird.app/nope');
+      expect(errors.single.message, contains('/nope'));
+    });
+
+    test('reports network failures, timeouts and any other exception without throwing', () async {
+      final offline = await errorsFor(
+        MockClient((_) async => throw http.ClientException('Failed host lookup')),
+        'https://brewbird.nolmu.link/winter',
+      );
+      expect(offline.single.kind, NolmuErrorKind.network);
+      expect(offline.single.message, contains('Failed host lookup'));
+
+      final odd = await errorsFor(MockClient((_) async => throw StateError('boom')), 'https://brewbird.nolmu.link/winter');
+      expect(odd.single.kind, NolmuErrorKind.network);
+
+      final slow = await errorsFor(
+        MockClient((_) => Completer<http.Response>().future),
+        'https://brewbird.nolmu.link/winter',
+        timeout: const Duration(milliseconds: 50),
+      );
+      expect(slow.single.kind, NolmuErrorKind.network);
+    });
+
+    test('reports unexpected answers as server errors', () async {
+      final limited = await errorsFor(
+        MockClient((_) async => http.Response('{"error":"rate_limited"}', 429)),
+        'https://brewbird.nolmu.link/winter',
+      );
+      expect(limited.single.kind, NolmuErrorKind.server);
+      expect(limited.single.message, contains('429'));
+
+      final bad = await errorsFor(MockClient((_) async => http.Response('not json', 200)), 'https://brewbird.nolmu.link/winter');
+      expect(bad.single.kind, NolmuErrorKind.server);
+    });
+
+    test('ignores links of other apps and resolved links', () async {
+      expect(await errorsFor(resolveApi(), 'https://other.nolmu.link/winter'), isEmpty);
+      expect(await errorsFor(resolveApi(), 'https://brewbird.nolmu.link/winter'), isEmpty);
+    });
+  });
+
   group('links stream', () {
     test('emits resolved incoming links and skips others', () async {
       final incoming = StreamController<Uri>();

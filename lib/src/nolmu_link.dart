@@ -93,3 +93,45 @@ final class DeferredLinkNeedsPaste extends DeferredLinkResult {
   /// Creates the result for "offer the paste button".
   const DeferredLinkNeedsPaste();
 }
+
+/// Why a link for this app was not delivered on [Nolmu.links].
+enum NolmuErrorKind {
+  /// Nolmu has no active link at this path: it was never created, was
+  /// deleted, or is turned off. With the app installed, the phone still opens
+  /// the app for it, so you may want to show a message.
+  unknownLink,
+
+  /// The request to Nolmu failed or timed out: no connection, or on Android a
+  /// release build without the `INTERNET` permission.
+  network,
+
+  /// Nolmu answered with an unexpected status (for example 429, too many
+  /// requests) or a body the SDK could not read.
+  server,
+}
+
+/// A link for this app that could not be resolved, emitted on [Nolmu.errors].
+///
+/// The SDK never throws for a failed link. Listen to [Nolmu.errors] to log the
+/// reason or to tell the person the link didn't work. In debug builds the SDK
+/// also prints each error with `debugPrint`.
+class NolmuError {
+  /// Creates an error for [link].
+  const NolmuError({required this.link, required this.kind, required this.message, required this.source});
+
+  /// The link that was opened, as the app received it.
+  final Uri link;
+
+  /// What went wrong.
+  final NolmuErrorKind kind;
+
+  /// A short description for logs, for example
+  /// `ClientException: Failed host lookup: 'brewbird.nolmu.link'`.
+  final String message;
+
+  /// How the app received the link.
+  final NolmuLinkSource source;
+
+  @override
+  String toString() => 'NolmuError(${kind.name}: $link, $message)';
+}

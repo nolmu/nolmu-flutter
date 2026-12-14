@@ -1,3 +1,15 @@
+## 0.2.0
+
+- **Fix:** release builds on Android dropped every link, because Flutter adds the `INTERNET` permission to
+  debug builds only. The package now declares it, and Android merges it into your app.
+- `Nolmu.errors`: a stream of links for your app that could not be delivered, with the reason
+  (`NolmuErrorKind.unknownLink`, `network` or `server`). Debug builds also print each one with `debugPrint`.
+- The SDK no longer lets any exception from the HTTP client reach your app (before, only timeouts, client
+  and format errors were caught).
+- `NolmuResolver` takes an optional `onError` callback.
+- Docs: a `Navigator` example, and on Android handle deferred links only from `links` (`DeferredLinkFound`
+  carries the same link).
+
 ## 0.1.0
 
 - First release on pub.dev.

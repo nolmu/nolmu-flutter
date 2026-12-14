@@ -12,7 +12,7 @@ Deep links for Flutter apps, from [Nolmu](https://nolmu.com). A link such as
 Nolmu replaces Firebase Dynamic Links, which Google shut down in August 2025. The free plan covers 2 apps
 and 25,000 clicks a month, and paid plans start at $9 a month for every app you ship.
 
-**Status:** 0.1.0, the first public release. It works end to end on Android, and the iOS native code is
+**Status:** 0.2.0. It works end to end on Android, and the iOS native code is
 tested on a real iPhone. The API may still change before 1.0; every change goes in the
 [changelog](CHANGELOG.md).
 
@@ -43,12 +43,24 @@ void main() {
 }
 ```
 
+Without `go_router`, push the route with `Navigator` through a global key:
+
+```dart
+final navigatorKey = GlobalKey<NavigatorState>();
+
+nolmu.links.listen((link) => navigatorKey.currentState?.pushNamed(link.location));
+// MaterialApp(navigatorKey: navigatorKey, onGenerateRoute: (settings) {
+//   final uri = Uri.parse(settings.name ?? '/'); // uri.path and uri.queryParameters
+//   ...
+// })
+```
+
 Check once on startup for a link that was opened before the app was installed:
 
 ```dart
 switch (await nolmu.checkDeferredLink()) {
-  case DeferredLinkFound(:final link):
-    router.go(link.location);
+  case DeferredLinkFound():
+    break; // Android: the link also arrives on `links`, which already opens it
   case DeferredLinkNeedsPaste():
     router.go('/continue'); // a screen with NolmuPasteButton
   case NoDeferredLink():
@@ -59,6 +71,19 @@ switch (await nolmu.checkDeferredLink()) {
 Link parameters come partly from the shared link, and anyone can edit a URL, so check them before you
 act on them.
 
+The SDK never throws for a link it can't deliver. To see why, listen to `errors`; debug builds also print
+each one:
+
+```dart
+nolmu.errors.listen((error) {
+  // error.kind: unknownLink (no active link at this path), network or server
+  if (error.kind == NolmuErrorKind.unknownLink) showSnackBar('This link has expired.');
+});
+```
+
+With the app installed, the phone opens the app for every path on your link domains, so an unknown or
+turned-off link arrives in `errors`, not on Nolmu's link page.
+
 ## Platform setup
 
 Your app has to list your Nolmu domains: see [iOS setup](https://docs.nolmu.com/docs/platforms/ios) and
@@ -66,8 +91,9 @@ Your app has to list your Nolmu domains: see [iOS setup](https://docs.nolmu.com/
 (`FlutterDeepLinkingEnabled` = false on iOS, `flutter_deeplinking_enabled` = false on Android) so links
 reach Nolmu before your router.
 
-Requirements: Flutter 3.32 (Dart 3.8), iOS 15 (the paste button needs iOS 16), Android API 24. On web and
-desktop the package still runs, and `checkDeferredLink` returns `NoDeferredLink`.
+Requirements: Flutter 3.32 (Dart 3.8), iOS 15 (the paste button needs iOS 16), Android `minSdk` 24. The
+package adds the `INTERNET` permission to your Android app (Flutter adds it to debug builds only). On web
+and desktop the package still runs, and `checkDeferredLink` returns `NoDeferredLink`.
 
 ## What it doesn't do
 
