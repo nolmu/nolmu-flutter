@@ -14,5 +14,5 @@ jobs:
         with:
           channel: stable
       - run: flutter pub get
-      - run: flutter analyze
+      - run: flutter analyze --no-fatal-infos # newer Flutter flags material.dart as deprecated; we still support 3.32
       - run: flutter test
