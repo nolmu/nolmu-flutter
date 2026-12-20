@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show Platform;
 
 import 'package:http/http.dart' as http;
 
@@ -37,6 +38,13 @@ class NolmuResolver {
     final endpoint = Uri.https('$sub.nolmu.link', '/v1/resolve', {
       // the endpoint always lives on nolmu.link, also for sibling nlmu.link links
       'url': link.replace(host: '$sub.nolmu.link').toString(),
+      // lets Nolmu count the app open once (deferred links were counted on the page) and by device
+      'source': switch (source) {
+        NolmuLinkSource.appLink => 'app_link',
+        NolmuLinkSource.installReferrer => 'install_referrer',
+        NolmuLinkSource.paste => 'paste',
+      },
+      'platform': Platform.isIOS ? 'ios' : (Platform.isAndroid ? 'android' : 'other'),
     });
     final http.Response res;
     try {

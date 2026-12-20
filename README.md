@@ -9,11 +9,11 @@ Deep links for Flutter apps, from [Nolmu](https://nolmu.com). A link such as
   uses Google Play's Install Referrer. iOS uses Apple's system paste button, which shows no "Allow Paste"
   prompt. Neither uses fingerprinting.
 
-Nolmu replaces Firebase Dynamic Links, which Google shut down in August 2025. The free plan covers 2 apps
+Nolmu replaces Firebase Dynamic Links, which Google shuts down on 11 January 2027. The free plan covers 2 apps
 and 25,000 clicks a month, and paid plans start at $9 a month for every app you ship.
 
-**Status:** 0.2.0. It works end to end on Android, and the iOS native code is
-tested on a real iPhone. The API may still change before 1.0; every change goes in the
+**Status:** 0.3.0. It works end to end on Android, and on iOS with a Flutter app on a real iPhone
+(Universal Links, the fresh-install paste step and the ready-made paste screen). The API may still change before 1.0; every change goes in the
 [changelog](CHANGELOG.md).
 
 Full guide: https://docs.nolmu.com/docs/sdks/flutter
@@ -62,11 +62,25 @@ switch (await nolmu.checkDeferredLink()) {
   case DeferredLinkFound():
     break; // Android: the link also arrives on `links`, which already opens it
   case DeferredLinkNeedsPaste():
-    router.go('/continue'); // a screen with NolmuPasteButton
+    router.go('/continue'); // shows NolmuPasteScreen, below
   case NoDeferredLink():
     break;
 }
 ```
+
+On iOS, show the ready-made paste screen on that route. Every text and color can be changed, and `header`
+puts your icon above the title:
+
+```dart
+NolmuPasteScreen(
+  nolmu: nolmu,
+  onLink: (link) => router.go(link.location),
+  onSkip: () => router.go('/'),
+  title: 'Your invite is waiting', // optional, like message, skipLabel and the colors
+)
+```
+
+To build your own screen instead, use `NolmuPasteButton`, Apple's system paste button, in it.
 
 Link parameters come partly from the shared link, and anyone can edit a URL, so check them before you
 act on them.

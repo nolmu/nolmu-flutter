@@ -1,3 +1,10 @@
+## 0.3.0
+
+- `NolmuPasteScreen`: a ready-made full screen for the iOS fresh-install step (title, message, Apple's Paste
+  button and Skip). Change any text, the colors, the Paste button's look and the space above the title.
+- Lookups send how the link arrived (`source`) and the platform (`platform`), so Nolmu counts an app open
+  once and for the right device. No change to your code.
+
 ## 0.2.0
 
 - **Fix:** release builds on Android dropped every link, because Flutter adds the `INTERNET` permission to

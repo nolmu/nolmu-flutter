@@ -18,7 +18,7 @@ import 'resolver.dart';
 /// final nolmu = Nolmu(subdomain: 'brewbird');
 ///
 /// void main() {
-///   nolmu.links.listen((link) => router.go('/${link.appPath}'));
+///   nolmu.links.listen((link) => router.go(link.location));
 ///   nolmu.start();
 ///   runApp(const BrewbirdApp());
 /// }

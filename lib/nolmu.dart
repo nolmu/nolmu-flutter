@@ -9,5 +9,6 @@ export 'src/link_matcher.dart' show linkFromInstallReferrer, linkFromPastedText,
 export 'src/nolmu_client.dart';
 export 'src/nolmu_link.dart';
 export 'src/paste_button.dart';
+export 'src/paste_screen.dart';
 export 'src/platform.dart';
 export 'src/resolver.dart';
