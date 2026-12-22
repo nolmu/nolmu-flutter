@@ -139,6 +139,29 @@ void main() {
       expect(errors.single.message, contains('/nope'));
     });
 
+    test('sends a request that failed once more, but not after an answer', () async {
+      var calls = 0;
+      final nolmu = Nolmu(
+        subdomain: 'brewbird',
+        httpClient: MockClient((request) async {
+          if (++calls == 1) throw http.ClientException('Connection closed before full header was received');
+          return resolveApi().get(request.url);
+        }),
+      );
+      expect((await nolmu.resolve(Uri.parse('https://brewbird.nolmu.link/winter')))?.appPath, 'offers/winter');
+      expect(calls, 2);
+
+      calls = 0;
+      await errorsFor(
+        MockClient((_) async {
+          calls++;
+          return http.Response('{"error":"not_found"}', 404);
+        }),
+        'https://brewbird.nolmu.link/gone',
+      );
+      expect(calls, 1);
+    });
+
     test('reports network failures, timeouts and any other exception without throwing', () async {
       final offline = await errorsFor(
         MockClient((_) async => throw http.ClientException('Failed host lookup')),

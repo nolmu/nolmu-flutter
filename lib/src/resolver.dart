@@ -48,7 +48,7 @@ class NolmuResolver {
     });
     final http.Response res;
     try {
-      res = await _client.get(endpoint).timeout(timeout);
+      res = await _get(endpoint).timeout(timeout);
     } on TimeoutException {
       fail(NolmuErrorKind.network, 'no answer from Nolmu within ${timeout.inSeconds}s');
       return null;
@@ -85,6 +85,16 @@ class NolmuResolver {
     }
     fail(NolmuErrorKind.server, 'unreadable answer from Nolmu');
     return null;
+  }
+
+  /// A connection kept from before the app was in the background can be dead,
+  /// so a request that fails is sent once more.
+  Future<http.Response> _get(Uri endpoint) async {
+    try {
+      return await _client.get(endpoint);
+    } catch (_) {
+      return _client.get(endpoint);
+    }
   }
 
   /// Closes the underlying HTTP client.
