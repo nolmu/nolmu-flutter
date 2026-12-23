@@ -46,9 +46,12 @@ class NolmuResolver {
       },
       'platform': Platform.isIOS ? 'ios' : (Platform.isAndroid ? 'android' : 'other'),
     });
+    // Completes when the SDK gives up: the request is then cancelled, so it can't
+    // reach Nolmu later and count as an app open that never happened.
+    final giveUp = Completer<void>();
     final http.Response res;
     try {
-      res = await _get(endpoint).timeout(timeout);
+      res = await _get(endpoint, giveUp).timeout(timeout);
     } on TimeoutException {
       fail(NolmuErrorKind.network, 'no answer from Nolmu within ${timeout.inSeconds}s');
       return null;
@@ -56,6 +59,8 @@ class NolmuResolver {
       // ClientException, SocketException, HandshakeException...: never let one reach the app
       fail(NolmuErrorKind.network, '$e');
       return null;
+    } finally {
+      if (!giveUp.isCompleted) giveUp.complete();
     }
     if (res.statusCode == 404) {
       fail(NolmuErrorKind.unknownLink, 'no active link at ${link.path.isEmpty ? '/' : link.path}');
@@ -87,13 +92,22 @@ class NolmuResolver {
     return null;
   }
 
-  /// A connection kept from before the app was in the background can be dead,
-  /// so a request that fails is sent once more.
-  Future<http.Response> _get(Uri endpoint) async {
+  /// Every request gets its own connection. A kept one can be dead after the
+  /// app was in the background, and it accepts a request while the phone is
+  /// offline and delivers it later, even when the SDK gave up on it.
+  ///
+  /// A request that fails is sent once more, unless the SDK gave up.
+  Future<http.Response> _get(Uri endpoint, Completer<void> giveUp) async {
+    Future<http.Response> send() async => http.Response.fromStream(
+          await _client.send(
+            http.AbortableRequest('GET', endpoint, abortTrigger: giveUp.future)..persistentConnection = false,
+          ),
+        );
     try {
-      return await _client.get(endpoint);
+      return await send();
     } catch (_) {
-      return _client.get(endpoint);
+      if (giveUp.isCompleted) rethrow;
+      return send();
     }
   }
 

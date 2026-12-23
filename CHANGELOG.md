@@ -1,3 +1,9 @@
+## 0.3.2
+
+- A lookup the SDK gave up on (no answer within 5 seconds) is now cancelled, and every lookup uses its own
+  connection. Before, it could still be sent when the phone came back online, and Nolmu then counted an app open
+  that never happened.
+
 ## 0.3.1
 
 - A lookup that fails to connect is sent once more. A connection left over from before the app was in the
